@@ -1,0 +1,899 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DocCheck Studio — Similarity, AI Detection & Readability Analyzer</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.11.0/mammoth.browser.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script>
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+  </script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap');
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    .mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .hl-dup {
+      background-color: #fee2e2;
+      border-bottom: 2px solid #ef4444;
+      color: #991b1b;
+      padding: 1px 3px;
+      border-radius: 3px;
+    }
+    .hl-ai {
+      background-color: #cffafe;
+      border-bottom: 2px solid #06b6d4;
+      color: #155e75;
+      padding: 1px 3px;
+      border-radius: 3px;
+    }
+    .hl-both {
+      background: linear-gradient(180deg, #fee2e2 50%, #cffafe 50%);
+      border-bottom: 2px solid #6366f1;
+      color: #1e1b4b;
+      padding: 1px 3px;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Top Navigation Bar -->
+  <header class="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center font-extrabold text-lg tracking-tight shadow-sm">
+          DC
+        </div>
+        <div>
+          <h1 class="text-base font-bold leading-tight tracking-tight">DocCheck Studio</h1>
+          <p class="text-xs text-slate-400">Turnitin-Style Similarity, AI Pattern & Readability Engine</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-3">
+        <span class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+          100% Local Client-Side Scan
+        </span>
+        <button id="loadSampleBtn" class="text-xs font-medium px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+          Load Sample Text
+        </button>
+        <button id="exportReportBtn" disabled class="text-xs font-semibold px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed text-white transition shadow-sm">
+          Export Report (.txt)
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+    <!-- Left Column: Input & Controls (5 cols) -->
+    <div class="lg:col-span-5 flex flex-col gap-5">
+
+      <!-- Mode Switcher Card -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Analysis Mode</span>
+          <div class="inline-flex rounded-lg bg-slate-100 p-1">
+            <button id="modeSingleBtn" class="px-3 py-1 text-xs font-semibold rounded-md bg-white text-slate-900 shadow-sm transition">
+              Single Document Audit
+            </button>
+            <button id="modeCompareBtn" class="px-3 py-1 text-xs font-semibold rounded-md text-slate-600 hover:text-slate-900 transition">
+              Compare Two Docs
+            </button>
+          </div>
+        </div>
+
+        <!-- Primary Document Input -->
+        <div class="space-y-2.5">
+          <div class="flex items-center justify-between">
+            <label class="text-sm font-semibold text-slate-800" id="primaryLabel">Target Document (.docx, .pdf, .txt)</label>
+            <button id="clearPrimaryBtn" class="text-xs text-slate-400 hover:text-rose-600 transition">Clear</button>
+          </div>
+
+          <!-- Dropzone -->
+          <div id="dropzone1" class="border-2 border-dashed border-slate-300 hover:border-indigo-500 rounded-xl p-4 text-center cursor-pointer transition bg-slate-50/70 hover:bg-indigo-50/30">
+            <input type="file" id="fileInput1" accept=".docx,.pdf,.txt,.md" class="hidden" />
+            <div class="text-xs font-medium text-slate-700" id="fileName1">
+              Click to upload or drag & drop <span class="text-indigo-600 font-semibold">.docx, .pdf, or .txt</span>
+            </div>
+            <p class="text-[11px] text-slate-400 mt-0.5">Extracts text directly in your browser—zero server upload</p>
+          </div>
+
+          <textarea id="textInput1" rows="10" placeholder="Or paste your chapter, thesis, or article text here..." class="w-full rounded-xl border border-slate-200 p-3 text-xs leading-relaxed text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent resize-y"></textarea>
+        </div>
+
+        <!-- Secondary Reference Document Input (Hidden in Single Mode) -->
+        <div id="compareContainer" class="hidden mt-4 pt-4 border-t border-slate-200 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <label class="text-sm font-semibold text-slate-800">Reference / Source Document</label>
+            <button id="clearSecondaryBtn" class="text-xs text-slate-400 hover:text-rose-600 transition">Clear</button>
+          </div>
+
+          <div id="dropzone2" class="border-2 border-dashed border-slate-300 hover:border-indigo-500 rounded-xl p-3 text-center cursor-pointer transition bg-slate-50/70 hover:bg-indigo-50/30">
+            <input type="file" id="fileInput2" accept=".docx,.pdf,.txt,.md" class="hidden" />
+            <div class="text-xs font-medium text-slate-700" id="fileName2">
+              Upload Reference File <span class="text-indigo-600 font-semibold">(.docx, .pdf, .txt)</span>
+            </div>
+          </div>
+
+          <textarea id="textInput2" rows="6" placeholder="Or paste reference source text to check overlap against..." class="w-full rounded-xl border border-slate-200 p-3 text-xs leading-relaxed text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent resize-y"></textarea>
+        </div>
+
+        <!-- Turnitin-style Filter Toggles -->
+        <div class="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+          <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+            <input type="checkbox" id="excludeQuotes" class="rounded text-indigo-600 focus:ring-indigo-500" checked />
+            <span>Exclude Quoted Text ("...")</span>
+          </label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+            <input type="checkbox" id="excludeBib" class="rounded text-indigo-600 focus:ring-indigo-500" checked />
+            <span>Exclude References Section</span>
+          </label>
+        </div>
+
+        <!-- Run Analysis Button -->
+        <button id="runScanBtn" class="mt-4 w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-semibold text-sm shadow-sm transition flex items-center justify-center gap-2">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 1010.5 18a7.5 7.5 0 006.15-3.35z" />
+          </svg>
+          <span>Run Diagnostic Scan</span>
+        </button>
+      </div>
+
+      <!-- Legend & Scoring Methodology Card -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 text-xs text-slate-600 space-y-2.5">
+        <h3 class="font-bold text-slate-800 uppercase tracking-wider text-[11px]">How Percentages Are Calculated</h3>
+        <div class="flex items-start gap-2">
+          <span class="hl-dup font-semibold shrink-0">Red Highlight</span>
+          <span><strong>Similarity / Internal Duplication:</strong> Detects 5-gram shingle overlaps against the reference document (Compare Mode) or repeated/stacked draft blocks within the same file (Single Audit Mode).</span>
+        </div>
+        <div class="flex items-start gap-2">
+          <span class="hl-ai font-semibold shrink-0">Cyan Highlight</span>
+          <span><strong>AI Writing Pattern Score:</strong> Evaluates sentence-length uniformity (low burstiness), template transitions (e.g., <em>"Furthermore," "The findings revealed that," "The study is relevant"</em>), and lexical predictability.</span>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Right Column: Results Dashboard & Highlighted Viewer (7 cols) -->
+    <div class="lg:col-span-7 flex flex-col gap-5">
+
+      <!-- Score Cards Grid -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+
+        <!-- Similarity Card -->
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 flex flex-col justify-between">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-500" id="simTitle">Similarity Index</span>
+            <span id="simBadge" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600">Ready</span>
+          </div>
+          <div class="my-2 flex items-baseline gap-2">
+            <span id="simScore" class="text-3xl font-extrabold text-slate-900">--%</span>
+            <span id="simSub" class="text-xs text-slate-400">0 matched phrases</span>
+          </div>
+          <div class="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+            <div id="simBar" class="h-full bg-rose-500 transition-all duration-500" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- AI Detection Card -->
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 flex flex-col justify-between">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-500">AI Pattern Score</span>
+            <span id="aiBadge" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600">Ready</span>
+          </div>
+          <div class="my-2 flex items-baseline gap-2">
+            <span id="aiScore" class="text-3xl font-extrabold text-slate-900">--%</span>
+            <span id="aiSub" class="text-xs text-slate-400">Burstiness: --</span>
+          </div>
+          <div class="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+            <div id="aiBar" class="h-full bg-cyan-500 transition-all duration-500" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- Readability Card -->
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 flex flex-col justify-between">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Readability (FRE)</span>
+            <span id="readBadge" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600">Ready</span>
+          </div>
+          <div class="my-2 flex items-baseline gap-2">
+            <span id="readScore" class="text-3xl font-extrabold text-slate-900">--</span>
+            <span id="readSub" class="text-xs text-slate-400">Grade Level: --</span>
+          </div>
+          <div class="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+            <div id="readBar" class="h-full bg-emerald-500 transition-all duration-500" style="width: 0%"></div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Structural & Diagnostic Alerts -->
+      <div id="diagnosticsBox" class="hidden bg-amber-50 border border-amber-200 rounded-xl p-4 text-xs text-amber-900 space-y-1.5">
+        <div class="font-bold flex items-center gap-1.5 text-amber-950">
+          <span>⚠️ Structural & Quality Flags Detected</span>
+        </div>
+        <ul id="diagnosticsList" class="list-disc pl-5 space-y-1"></ul>
+      </div>
+
+      <!-- Detailed Document Viewer with Tabs -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm flex-1 flex flex-col overflow-hidden min-h-[430px]">
+        <div class="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-slate-50/70">
+          <div class="flex items-center gap-1.5">
+            <button data-tab="viewer" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white transition">
+              Highlighted Document
+            </button>
+            <button data-tab="matches" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200/70 transition">
+              Flagged Sentences (<span id="flagCount">0</span>)
+            </button>
+            <button data-tab="stats" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200/70 transition">
+              Text Metrics
+            </button>
+          </div>
+          <div class="text-[11px] text-slate-500 mono" id="wordCountSummary">0 words · 0 sentences</div>
+        </div>
+
+        <!-- Tab 1: Highlighted Document -->
+        <div id="tab-viewer" class="p-5 overflow-y-auto max-h-[540px] text-sm leading-relaxed text-slate-800 space-y-3">
+          <div class="h-full flex flex-col items-center justify-center text-center py-16 text-slate-400">
+            <p class="text-sm font-medium text-slate-500">No document scanned yet</p>
+            <p class="text-xs mt-1 max-w-sm">Upload a .docx/.pdf/.txt file or paste text on the left, then click <strong>Run Diagnostic Scan</strong> to calculate percentages and highlight problem sentences.</p>
+          </div>
+        </div>
+
+        <!-- Tab 2: Flagged Sentences Breakdown -->
+        <div id="tab-matches" class="hidden p-5 overflow-y-auto max-h-[540px] space-y-3">
+          <p class="text-xs text-slate-500">Run a scan to inspect individual sentences flagged for similarity/duplication or AI-like phrasing.</p>
+        </div>
+
+        <!-- Tab 3: Text Metrics Breakdown -->
+        <div id="tab-stats" class="hidden p-5 overflow-y-auto max-h-[540px]">
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-4 text-xs">
+            <div class="p-3 rounded-lg bg-slate-50 border border-slate-200">
+              <div class="text-slate-500">Total Words</div>
+              <div id="statWords" class="text-lg font-bold text-slate-900 mt-0.5">0</div>
+            </div>
+            <div class="p-3 rounded-lg bg-slate-50 border border-slate-200">
+              <div class="text-slate-500">Analyzed Sentences</div>
+              <div id="statSentences" class="text-lg font-bold text-slate-900 mt-0.5">0</div>
+            </div>
+            <div class="p-3 rounded-lg bg-slate-50 border border-slate-200">
+              <div class="text-slate-500">Avg. Sentence Length</div>
+              <div id="statAvgLen" class="text-lg font-bold text-slate-900 mt-0.5">0 words</div>
+            </div>
+            <div class="p-3 rounded-lg bg-slate-50 border border-slate-200">
+              <div class="text-slate-500">Sentence Length StdDev</div>
+              <div id="statStdDev" class="text-lg font-bold text-slate-900 mt-0.5">0.0</div>
+            </div>
+            <div class="p-3 rounded-lg bg-slate-50 border border-slate-200">
+              <div class="text-slate-500">Lexical Diversity (TTR)</div>
+              <div id="statTTR" class="text-lg font-bold text-slate-900 mt-0.5">0%</div>
+            </div>
+            <div class="p-3 rounded-lg bg-slate-50 border border-slate-200">
+              <div class="text-slate-500">Flesch-Kincaid Grade</div>
+              <div id="statFKGrade" class="text-lg font-bold text-slate-900 mt-0.5">0.0</div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </main>
+
+  <script>
+    // State
+    let currentMode = 'single'; // 'single' | 'compare'
+    let lastReportData = null;
+
+    // DOM Elements
+    const modeSingleBtn = document.getElementById('modeSingleBtn');
+    const modeCompareBtn = document.getElementById('modeCompareBtn');
+    const compareContainer = document.getElementById('compareContainer');
+    const simTitle = document.getElementById('simTitle');
+
+    const dropzone1 = document.getElementById('dropzone1');
+    const fileInput1 = document.getElementById('fileInput1');
+    const fileName1 = document.getElementById('fileName1');
+    const textInput1 = document.getElementById('textInput1');
+
+    const dropzone2 = document.getElementById('dropzone2');
+    const fileInput2 = document.getElementById('fileInput2');
+    const fileName2 = document.getElementById('fileName2');
+    const textInput2 = document.getElementById('textInput2');
+
+    const runScanBtn = document.getElementById('runScanBtn');
+    const loadSampleBtn = document.getElementById('loadSampleBtn');
+    const exportReportBtn = document.getElementById('exportReportBtn');
+
+    // Mode Switching
+    modeSingleBtn.addEventListener('click', () => {
+      currentMode = 'single';
+      modeSingleBtn.className = 'px-3 py-1 text-xs font-semibold rounded-md bg-white text-slate-900 shadow-sm transition';
+      modeCompareBtn.className = 'px-3 py-1 text-xs font-semibold rounded-md text-slate-600 hover:text-slate-900 transition';
+      compareContainer.classList.add('hidden');
+      simTitle.textContent = 'Internal Overlap';
+    });
+
+    modeCompareBtn.addEventListener('click', () => {
+      currentMode = 'compare';
+      modeCompareBtn.className = 'px-3 py-1 text-xs font-semibold rounded-md bg-white text-slate-900 shadow-sm transition';
+      modeSingleBtn.className = 'px-3 py-1 text-xs font-semibold rounded-md text-slate-600 hover:text-slate-900 transition';
+      compareContainer.classList.remove('hidden');
+      simTitle.textContent = 'Source Similarity';
+    });
+
+    // Clear Buttons
+    document.getElementById('clearPrimaryBtn').addEventListener('click', () => {
+      textInput1.value = '';
+      fileInput1.value = '';
+      fileName1.innerHTML = 'Click to upload or drag & drop <span class="text-indigo-600 font-semibold">.docx, .pdf, or .txt</span>';
+    });
+
+    document.getElementById('clearSecondaryBtn').addEventListener('click', () => {
+      textInput2.value = '';
+      fileInput2.value = '';
+      fileName2.innerHTML = 'Upload Reference File <span class="text-indigo-600 font-semibold">(.docx, .pdf, .txt)</span>';
+    });
+
+    // File Extraction Helpers (.docx, .pdf, .txt)
+    async function extractTextFromFile(file) {
+      const ext = file.name.split('.').pop().toLowerCase();
+      if (ext === 'docx') {
+        const arrayBuffer = await file.arrayBuffer();
+        const result = await mammoth.extractRawText({ arrayBuffer });
+        return result.value;
+      } else if (ext === 'pdf') {
+        const arrayBuffer = await file.arrayBuffer();
+        const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+        let fullText = '';
+        for (let i = 1; i <= pdf.numPages; i++) {
+          const page = await pdf.getPage(i);
+          const content = await page.getTextContent();
+          const strings = content.items.map(item => item.str);
+          fullText += strings.join(' ') + '\n\n';
+        }
+        return fullText;
+      } else {
+        return await file.text();
+      }
+    }
+
+    function setupDropzone(dropzone, fileInput, labelEl, textareaEl) {
+      dropzone.addEventListener('click', () => fileInput.click());
+      dropzone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropzone.classList.add('border-indigo-500', 'bg-indigo-50/50');
+      });
+      dropzone.addEventListener('dragleave', () => {
+        dropzone.classList.remove('border-indigo-500', 'bg-indigo-50/50');
+      });
+      dropzone.addEventListener('drop', async (e) => {
+        e.preventDefault();
+        dropzone.classList.remove('border-indigo-500', 'bg-indigo-50/50');
+        if (e.dataTransfer.files.length) {
+          await handleFileLoad(e.dataTransfer.files[0], labelEl, textareaEl);
+        }
+      });
+      fileInput.addEventListener('change', async (e) => {
+        if (e.target.files.length) {
+          await handleFileLoad(e.target.files[0], labelEl, textareaEl);
+        }
+      });
+    }
+
+    async function handleFileLoad(file, labelEl, textareaEl) {
+      labelEl.innerHTML = `<span class="text-indigo-600 font-semibold">Extracting "${escapeHtml(file.name)}"...</span>`;
+      try {
+        const extracted = await extractTextFromFile(file);
+        textareaEl.value = extracted.trim();
+        labelEl.innerHTML = `<span class="text-emerald-700 font-semibold">Loaded: ${escapeHtml(file.name)}</span> (${countWords(extracted).toLocaleString()} words)`;
+      } catch (err) {
+        console.error(err);
+        labelEl.innerHTML = `<span class="text-rose-600 font-semibold">Error reading file: ${escapeHtml(err.message)}</span>`;
+      }
+    }
+
+    setupDropzone(dropzone1, fileInput1, fileName1, textInput1);
+    setupDropzone(dropzone2, fileInput2, fileName2, textInput2);
+
+    // Tab Navigation
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => {
+          b.className = 'tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200/70 transition';
+        });
+        btn.className = 'tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white transition';
+        const target = btn.getAttribute('data-tab');
+        ['viewer', 'matches', 'stats'].forEach(t => {
+          document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== target);
+        });
+      });
+    });
+
+    // NLP & Scoring Utilities
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    function normalizeTokens(text) {
+      return text.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean);
+    }
+
+    function countWords(text) {
+      const m = text.trim().match(/\b\w+\b/g);
+      return m ? m.length : 0;
+    }
+
+    function countSyllables(word) {
+      word = word.toLowerCase().replace(/[^a-z]/g, '');
+      if (!word) return 0;
+      if (word.length <= 3) return 1;
+      word = word.replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/, '');
+      word = word.replace(/^y/, '');
+      const syl = word.match(/[aeiouy]{1,2}/g);
+      return syl ? syl.length : 1;
+    }
+
+    function getNGrams(tokens, n = 5) {
+      const grams = new Set();
+      for (let i = 0; i <= tokens.length - n; i++) {
+        grams.add(tokens.slice(i, i + n).join(' '));
+      }
+      return grams;
+    }
+
+    function preprocessText(rawText, excludeQuotes, excludeBib) {
+      let text = rawText;
+      if (excludeBib) {
+        const bibRegex = /\n\s*(REFERENCES|BIBLIOGRAPHY|WORKS CITED)\s*\n[\s\S]*$/i;
+        text = text.replace(bibRegex, '');
+      }
+      if (excludeQuotes) {
+        text = text.replace(/["“][^"”]{15,}["”]/g, ' [QUOTED_TEXT] ');
+      }
+      return text;
+    }
+
+    function splitIntoSentences(text) {
+      // Split paragraphs first, then sentences
+      const paragraphs = text.split(/\n+/).map(p => p.trim()).filter(Boolean);
+      const result = [];
+      paragraphs.forEach((para, pIdx) => {
+        const sents = para.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [para];
+        sents.forEach(s => {
+          const clean = s.trim();
+          if (clean.length > 0) {
+            result.push({ text: clean, paraIndex: pIdx });
+          }
+        });
+      });
+      return result;
+    }
+
+    // AI Heuristic Phrases & Patterns
+    const aiTransitions = [
+      'furthermore', 'moreover', 'consequently', 'additionally', 'nevertheless',
+      'in conclusion', 'it is worth noting', 'plays a crucial role', 'pivotal role',
+      'comprehensive overview', 'delve into', 'underscore the importance',
+      'the findings revealed that', 'the study is relevant to the present',
+      'employed a descriptive survey', 'recommended that policymakers',
+      'in light of the foregoing', 'tapestry of', 'testament to', 'nuanced understanding'
+    ];
+
+    function evaluateSentenceAI(sentence, avgSentLen, stdDevLen) {
+      const lower = sentence.toLowerCase();
+      const tokens = normalizeTokens(sentence);
+      if (tokens.length < 6) return { score: 0, reasons: [] };
+
+      let score = 0;
+      const reasons = [];
+
+      // 1. Formulaic AI / academic template phrases
+      let matchedPhrases = [];
+      aiTransitions.forEach(phrase => {
+        if (lower.includes(phrase)) {
+          score += 0.34;
+          matchedPhrases.push(phrase);
+        }
+      });
+      if (matchedPhrases.length > 0) {
+        reasons.push(`Formulaic transition/template ("${matchedPhrases[0]}")`);
+      }
+
+      // 2. Uniform sentence length near uniform AI cadence (17-26 words)
+      if (tokens.length >= 16 && tokens.length <= 27 && stdDevLen < 6.5) {
+        score += 0.28;
+        reasons.push('Uniform medium-long cadence (low burstiness)');
+      }
+
+      // 3. High nominalization / Latinate suffix density (-tion, -ment, -ity, -ance, -ence)
+      const abstractWords = tokens.filter(w => w.length >= 8 && /(tion|ment|ity|ance|ence|izing|isation|ization)$/.test(w));
+      const abstractRatio = abstractWords.length / tokens.length;
+      if (abstractRatio >= 0.22) {
+        score += 0.26;
+        reasons.push(`High abstract/nominalized density (${Math.round(abstractRatio * 100)}%)`);
+      }
+
+      // 4. Passive / impersonal template openers
+      if (/^(the study|this study|the findings|it is|there is|these results|consequently|furthermore|moreover)\b/i.test(sentence.trim())) {
+        score += 0.22;
+        reasons.push('Impersonal/template sentence opener');
+      }
+
+      return { score: Math.min(1, score), reasons };
+    }
+
+    // Main Analysis Engine
+    runScanBtn.addEventListener('click', () => {
+      const rawPrimary = textInput1.value.trim();
+      if (!rawPrimary) {
+        alert('Please upload a document or paste text into the Target Document box first.');
+        return;
+      }
+
+      const excludeQuotes = document.getElementById('excludeQuotes').checked;
+      const excludeBib = document.getElementById('excludeBib').checked;
+
+      const cleanedPrimary = preprocessText(rawPrimary, excludeQuotes, excludeBib);
+      const sentenceObjs = splitIntoSentences(cleanedPrimary);
+
+      if (sentenceObjs.length === 0) {
+        alert('No analyzable sentences found after filtering.');
+        return;
+      }
+
+      // Prepare reference n-grams if in compare mode
+      let refNGrams = new Set();
+      if (currentMode === 'compare') {
+        const rawRef = textInput2.value.trim();
+        if (!rawRef) {
+          alert('In "Compare Two Docs" mode, please upload or paste a Reference Document.');
+          return;
+        }
+        const cleanedRef = preprocessText(rawRef, excludeQuotes, excludeBib);
+        refNGrams = getNGrams(normalizeTokens(cleanedRef), 5);
+      }
+
+      // Sentence length statistics for burstiness
+      const sentWordCounts = sentenceObjs.map(s => normalizeTokens(s.text).length).filter(c => c > 0);
+      const totalAnalyzedWords = sentWordCounts.reduce((a, b) => a + b, 0);
+      const avgSentLen = totalAnalyzedWords / Math.max(1, sentWordCounts.length);
+      const variance = sentWordCounts.reduce((acc, val) => acc + Math.pow(val - avgSentLen, 2), 0) / Math.max(1, sentWordCounts.length);
+      const stdDevLen = Math.sqrt(variance);
+
+      // Lexical diversity (Type-Token Ratio)
+      const allTokens = normalizeTokens(cleanedPrimary);
+      const uniqueTokens = new Set(allTokens);
+      const ttr = allTokens.length ? (uniqueTokens.size / allTokens.length) * 100 : 0;
+
+      // Readability (Flesch Reading Ease & Flesch-Kincaid Grade)
+      let totalSyllables = 0;
+      allTokens.forEach(w => { totalSyllables += countSyllables(w); });
+      const wordsPerSent = allTokens.length / Math.max(1, sentenceObjs.length);
+      const sylPerWord = totalSyllables / Math.max(1, allTokens.length);
+      const fre = Math.max(0, Math.min(100, 206.835 - (1.015 * wordsPerSent) - (84.6 * sylPerWord)));
+      const fkGrade = Math.max(1, (0.39 * wordsPerSent) + (11.8 * sylPerWord) - 15.59);
+
+      // Track seen 5-grams in Single Mode to catch stacked duplicate paragraphs/sentences
+      const seenDocumentNGrams = new Set();
+      const seenParagraphSignatures = new Map();
+      const structuralFlags = [];
+
+      // Check for duplicate or near-duplicate stacked paragraphs
+      const paragraphs = cleanedPrimary.split(/\n+/).map(p => p.trim()).filter(p => countWords(p) >= 12);
+      let duplicateParaCount = 0;
+      paragraphs.forEach((p, idx) => {
+        const sig = normalizeTokens(p).slice(0, 12).join(' ');
+        if (seenParagraphSignatures.has(sig)) {
+          duplicateParaCount++;
+        } else {
+          seenParagraphSignatures.set(sig, idx + 1);
+        }
+      });
+      if (duplicateParaCount > 0) {
+        structuralFlags.push(`Detected ${duplicateParaCount} repeated or stacked duplicate paragraph block(s) inside the document.`);
+      }
+
+      // Check for orphaned lowercase fragments (e.g., leftover draft lines)
+      let orphanFragments = 0;
+      paragraphs.forEach(p => {
+        if (/^[a-z]/.test(p) && countWords(p) >= 4) orphanFragments++;
+      });
+      if (orphanFragments > 0) {
+        structuralFlags.push(`Found ${orphanFragments} paragraph(s) starting with a lowercase letter (possible unedited draft fragment).`);
+      }
+
+      // Evaluate each sentence for Similarity/Duplication and AI Patterns
+      let matchedWordsTotal = 0;
+      let aiFlaggedWordsTotal = 0;
+      const evaluatedSentences = sentenceObjs.map((sObj, idx) => {
+        const tokens = normalizeTokens(sObj.text);
+        const wCount = tokens.length;
+        let isSimFlagged = false;
+        let simReason = '';
+
+        if (wCount >= 5) {
+          const grams = [];
+          for (let i = 0; i <= tokens.length - 5; i++) {
+            grams.push(tokens.slice(i, i + 5).join(' '));
+          }
+
+          if (currentMode === 'compare') {
+            const hits = grams.filter(g => refNGrams.has(g)).length;
+            if (hits / grams.length >= 0.35) {
+              isSimFlagged = true;
+              simReason = `Matches reference source (${Math.round((hits / grams.length) * 100)}% 5-gram overlap)`;
+            }
+          } else {
+            // Single-doc internal duplication check
+            const hits = grams.filter(g => seenDocumentNGrams.has(g)).length;
+            if (hits / grams.length >= 0.45) {
+              isSimFlagged = true;
+              simReason = 'Repeated/duplicated phrasing found earlier in document';
+            }
+            grams.forEach(g => seenDocumentNGrams.add(g));
+          }
+        }
+
+        const aiEval = evaluateSentenceAI(sObj.text, avgSentLen, stdDevLen);
+        const isAiFlagged = aiEval.score >= 0.52;
+
+        if (isSimFlagged) matchedWordsTotal += wCount;
+        if (isAiFlagged) aiFlaggedWordsTotal += wCount;
+
+        return {
+          ...sObj,
+          wCount,
+          isSimFlagged,
+          simReason,
+          isAiFlagged,
+          aiScore: aiEval.score,
+          aiReasons: aiEval.reasons
+        };
+      });
+
+      const simPercent = Math.min(100, Math.round((matchedWordsTotal / Math.max(1, totalAnalyzedWords)) * 100));
+      const aiPercent = Math.min(100, Math.round((aiFlaggedWordsTotal / Math.max(1, totalAnalyzedWords)) * 100));
+
+      if (aiPercent > 20) {
+        structuralFlags.push(`AI pattern score is ${aiPercent}% (above the typical 20% university threshold). Vary sentence openings and replace template transitions.`);
+      }
+      if (simPercent > 20) {
+        structuralFlags.push(`${currentMode === 'compare' ? 'Source similarity' : 'Internal duplication'} is ${simPercent}%. Paraphrase or remove repeated blocks.`);
+      }
+
+      // Save report state for export
+      lastReportData = {
+        timestamp: new Date().toLocaleString(),
+        mode: currentMode,
+        simPercent,
+        aiPercent,
+        fre: fre.toFixed(1),
+        fkGrade: fkGrade.toFixed(1),
+        totalWords: allTokens.length,
+        totalSentences: sentenceObjs.length,
+        avgSentLen: avgSentLen.toFixed(1),
+        stdDevLen: stdDevLen.toFixed(1),
+        ttr: ttr.toFixed(1),
+        structuralFlags,
+        evaluatedSentences
+      };
+      exportReportBtn.disabled = false;
+
+      // Update UI Cards
+      updateScoreCards(simPercent, aiPercent, fre, fkGrade, stdDevLen, evaluatedSentences);
+      renderDiagnostics(structuralFlags);
+      renderHighlightedDocument(evaluatedSentences);
+      renderFlaggedList(evaluatedSentences);
+      renderMetricsTab(allTokens.length, sentenceObjs.length, avgSentLen, stdDevLen, ttr, fkGrade);
+    });
+
+    function updateScoreCards(simPercent, aiPercent, fre, fkGrade, stdDevLen, evaluatedSentences) {
+      const simCount = evaluatedSentences.filter(s => s.isSimFlagged).length;
+      document.getElementById('simScore').textContent = `${simPercent}%`;
+      document.getElementById('simSub').textContent = `${simCount} flagged sentence${simCount === 1 ? '' : 's'}`;
+      document.getElementById('simBar').style.width = `${simPercent}%`;
+      const simBadge = document.getElementById('simBadge');
+      if (simPercent <= 15) {
+        simBadge.className = 'px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800';
+        simBadge.textContent = 'Low / Safe';
+      } else if (simPercent <= 24) {
+        simBadge.className = 'px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800';
+        simBadge.textContent = 'Moderate';
+      } else {
+        simBadge.className = 'px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-100 text-rose-800';
+        simBadge.textContent = 'High Risk';
+      }
+
+      document.getElementById('aiScore').textContent = `${aiPercent}%`;
+      document.getElementById('aiSub').textContent = `Burstiness σ: ${stdDevLen.toFixed(1)}`;
+      document.getElementById('aiBar').style.width = `${aiPercent}%`;
+      const aiBadge = document.getElementById('aiBadge');
+      if (aiPercent < 20) {
+        aiBadge.className = 'px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800';
+        aiBadge.textContent = 'Human-Like';
+      } else if (aiPercent <= 35) {
+        aiBadge.className = 'px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800';
+        aiBadge.textContent = 'Borderline AI';
+      } else {
+        aiBadge.className = 'px-2 py-0.5 rounded-full text-[11px] font-semibold bg-cyan-100 text-cyan-900';
+        aiBadge.textContent = 'High AI Signal';
+      }
+
+      document.getElementById('readScore').textContent = fre.toFixed(1);
+      document.getElementById('readSub').textContent = `Grade Level: ${fkGrade.toFixed(1)}`;
+      document.getElementById('readBar').style.width = `${Math.round(fre)}%`;
+      const readBadge = document.getElementById('readBadge');
+      if (fre >= 50) {
+        readBadge.className = 'px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800';
+        readBadge.textContent = 'Clear';
+      } else if (fre >= 30) {
+        readBadge.className = 'px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-100 text-indigo-800';
+        readBadge.textContent = 'Academic';
+      } else {
+        readBadge.className = 'px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800';
+        readBadge.textContent = 'Dense';
+      }
+    }
+
+    function renderDiagnostics(flags) {
+      const box = document.getElementById('diagnosticsBox');
+      const list = document.getElementById('diagnosticsList');
+      if (!flags.length) {
+        box.classList.add('hidden');
+        return;
+      }
+      box.classList.remove('hidden');
+      list.innerHTML = flags.map(f => `<li>${escapeHtml(f)}</li>`).join('');
+    }
+
+    function renderHighlightedDocument(evaluatedSentences) {
+      const viewer = document.getElementById('tab-viewer');
+      const groupedByPara = new Map();
+      evaluatedSentences.forEach(s => {
+        if (!groupedByPara.has(s.paraIndex)) groupedByPara.set(s.paraIndex, []);
+        groupedByPara.get(s.paraIndex).push(s);
+      });
+
+      let html = '';
+      groupedByPara.forEach(sents => {
+        const pHtml = sents.map(s => {
+          const safeText = escapeHtml(s.text);
+          if (s.isSimFlagged && s.isAiFlagged) {
+            return `<span class="hl-both" title="Similarity + AI Pattern Flag">${safeText}</span>`;
+          } else if (s.isSimFlagged) {
+            return `<span class="hl-dup" title="${escapeHtml(s.simReason)}">${safeText}</span>`;
+          } else if (s.isAiFlagged) {
+            return `<span class="hl-ai" title="AI Pattern: ${escapeHtml(s.aiReasons.join('; '))}">${safeText}</span>`;
+          }
+          return safeText;
+        }).join(' ');
+        html += `<p class="leading-relaxed">${pHtml}</p>`;
+      });
+
+      viewer.innerHTML = html;
+    }
+
+    function renderFlaggedList(evaluatedSentences) {
+      const flagged = evaluatedSentences.filter(s => s.isSimFlagged || s.isAiFlagged);
+      document.getElementById('flagCount').textContent = flagged.length;
+      const container = document.getElementById('tab-matches');
+
+      if (!flagged.length) {
+        container.innerHTML = `<div class="text-center py-12 text-xs text-emerald-700 font-medium">No sentences exceeded similarity or AI detection thresholds!</div>`;
+        return;
+      }
+
+      container.innerHTML = flagged.map((s, i) => {
+        const badges = [];
+        if (s.isSimFlagged) badges.push(`<span class="px-2 py-0.5 rounded bg-rose-100 text-rose-800 font-semibold text-[11px]">Similarity / Duplicate</span>`);
+        if (s.isAiFlagged) badges.push(`<span class="px-2 py-0.5 rounded bg-cyan-100 text-cyan-900 font-semibold text-[11px]">AI Pattern (${Math.round(s.aiScore * 100)}%)</span>`);
+        const notes = [s.simReason, ...s.aiReasons].filter(Boolean).join(' • ');
+
+        return `
+          <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5">${badges.join('')}</div>
+              <span class="text-[11px] text-slate-400 mono">${s.wCount} words</span>
+            </div>
+            <p class="text-xs text-slate-800 leading-relaxed">"${escapeHtml(s.text)}"</p>
+            <p class="text-[11px] text-slate-500"><strong>Reason:</strong> ${escapeHtml(notes)}</p>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderMetricsTab(words, sentences, avgLen, stdDev, ttr, fkGrade) {
+      document.getElementById('wordCountSummary').textContent = `${words.toLocaleString()} words · ${sentences.toLocaleString()} sentences`;
+      document.getElementById('statWords').textContent = words.toLocaleString();
+      document.getElementById('statSentences').textContent = sentences.toLocaleString();
+      document.getElementById('statAvgLen').textContent = `${avgLen.toFixed(1)} words`;
+      document.getElementById('statStdDev').textContent = stdDev.toFixed(2);
+      document.getElementById('statTTR').textContent = `${ttr.toFixed(1)}%`;
+      document.getElementById('statFKGrade').textContent = fkGrade.toFixed(1);
+    }
+
+    // Export Diagnostic Report
+    exportReportBtn.addEventListener('click', () => {
+      if (!lastReportData) return;
+      const d = lastReportData;
+      const lines = [
+        '====================================================',
+        'DOCCHECK STUDIO — DIAGNOSTIC SIMILARITY & AI REPORT',
+        '====================================================',
+        `Generated: ${d.timestamp}`,
+        `Scan Mode: ${d.mode === 'compare' ? 'Two-Document Source Comparison' : 'Single Document Self-Audit'}`,
+        '',
+        '--- CORE PERCENTAGES ---',
+        `Similarity / Overlap Index : ${d.simPercent}%`,
+        `AI Writing Pattern Score   : ${d.aiPercent}%`,
+        `Flesch Reading Ease        : ${d.fre} (Grade Level: ${d.fkGrade})`,
+        `Total Analyzed Words       : ${d.totalWords}`,
+        `Total Analyzed Sentences   : ${d.totalSentences}`,
+        `Sentence Burstiness (SD)   : ${d.stdDevLen}`,
+        `Lexical Diversity (TTR)    : ${d.ttr}%`,
+        '',
+        '--- STRUCTURAL & QUALITY FLAGS ---',
+        ...(d.structuralFlags.length ? d.structuralFlags.map(f => `* ${f}`) : ['* None detected.']),
+        '',
+        '--- FLAGGED SENTENCES ---'
+      ];
+
+      d.evaluatedSentences.filter(s => s.isSimFlagged || s.isAiFlagged).forEach((s, idx) => {
+        const tags = [s.isSimFlagged ? 'SIMILARITY' : '', s.isAiFlagged ? 'AI_PATTERN' : ''].filter(Boolean).join('+');
+        lines.push(`${idx + 1}. [${tags}] ${s.text}`);
+        lines.push(`   Notes: ${[s.simReason, ...s.aiReasons].filter(Boolean).join('; ')}`);
+      });
+
+      const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'DocCheck_Diagnostic_Report.txt';
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    // Load Sample Text for Instant Demo
+    loadSampleBtn.addEventListener('click', () => {
+      modeSingleBtn.click();
+      textInput1.value = `Food price volatility remains a critical macroeconomic challenge affecting household welfare and food security across developing economies. Furthermore, the rapid escalation of staple food commodities plays a crucial role in shaping inflationary pressures and consumer purchasing power.
+
+Food price volatility remains a critical macroeconomic challenge affecting household welfare and food security across developing economies. on earth. The cost of food touches everyone from individuals to companies and governments across the globe.
+
+Balqis et al. (2022) investigated the determinants of staple food inflation using multivariate statistical techniques. The study employed a descriptive survey design and regression modeling to evaluate price transmission. The findings revealed that transportation costs and exchange rate fluctuations significantly influenced retail food prices. The study is relevant to the present research because it demonstrates the applicability of dimensionality reduction in agricultural price modeling.
+
+When we checked the raw market numbers from Lagos markets last month, garri and rice moved differently depending on diesel costs at the depot.`;
+      fileName1.innerHTML = `<span class="text-indigo-600 font-semibold">Loaded Sample Chapter Excerpt</span>`;
+      runScanBtn.click();
+    });
+  </script>
+</body>
+</html>
